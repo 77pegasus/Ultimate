@@ -1,6 +1,7 @@
 import pytest
-# 假设你的代码保存在 src/ultimate/chat.py 中
-from ultimate.history_messages import add_message, get_history, get_recent_messages, clear_history
+import json
+from ultimate.history_messages import add_message, get_history, get_recent_messages, clear_history, save_history, load_history
+import ultimate.history_messages as history_mod
 
 
 # --- 1. 核心机制：在每个测试用例运行前后自动清理环境 ---
@@ -100,3 +101,74 @@ def test_clear_history():
     clear_history()
 
     assert len(get_history()) == 0
+
+
+
+
+
+# ==========================================
+# 1. 测试 save_history
+# ==========================================
+def test_save_history_success(tmp_path):
+    """测试正常保存数据到文件"""
+    # tmp_path 是 pytest 提供的临时目录（Path对象）
+    test_file = tmp_path / "sub_dir" / "history.json"
+
+    # 给全局变量塞点数据
+    history_mod._history = [{"role": "user", "content": "你好"}]
+
+    # 执行保存（注意：这里会自动测试 mkdir(parents=True) 的逻辑）
+    save_history(test_file)
+
+    # 断言 1：文件被创建了
+    assert test_file.exists()
+
+    # 断言 2：文件内容是否正确
+    with open(test_file, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+        assert data == [{"role": "user", "content": "你好"}]
+
+
+# ==========================================
+# 2. 测试 load_history
+# ==========================================
+def test_load_history_file_not_exist(tmp_path):
+    """测试文件不存在时，"""
+    missing_file = tmp_path / "not_exist.json"
+    assert load_history(missing_file) == []
+
+
+
+
+def test_load_history_success(tmp_path):
+    """测试正常读取合法文件"""
+    test_file = tmp_path / "valid.json"
+
+    # 手动创建一个合法的 JSON 文件
+    mock_data = [{"role": "system", "content": "初始化"}]
+    with open(test_file, 'w', encoding='utf-8') as f:
+        json.dump(mock_data, f)
+
+    # 执行加载
+    result = load_history(test_file)
+
+    # 断言 1：返回值是否和我们预想的一样
+    assert result == mock_data
+    # 断言 2：全局变量 _history 是否被成功修改
+    assert history_mod._history == mock_data
+
+
+def test_load_history_invalid_json(tmp_path, capsys):
+    """测试文件存在，但内容不是合法 JSON 的情况"""
+    test_file = tmp_path / "corrupted.json"
+
+    # 手动写入一段非法的 JSON 格式
+    test_file.write_text("{ this is not valid json ", encoding='utf-8')
+
+    # 执行加载
+    with pytest.raises(json.decoder.JSONDecodeError):
+        result = load_history(test_file)
+
+    # 断言 1：是否将全局变量设置为兜底的空列表
+    assert history_mod._history == []
+
