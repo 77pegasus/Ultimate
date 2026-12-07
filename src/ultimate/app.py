@@ -1,4 +1,4 @@
-import history_messages
+from ultimate import history_messages
 
 print(f"init history messages : {history_messages.get_history()}")
 for i in range(10):
